@@ -1,11 +1,10 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { FlatList, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { FlatList, Keyboard, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
 import { Chip, EmptyState, ErrorBanner, GroupedRow, Loading, ScreenTitle, useText } from '@/components/ui';
 import { api } from '@/lib/api';
-import { exerciseTypeLabels } from '@/lib/format';
 import { makeStyles, radius, spacing, type, useColors } from '@/lib/theme';
 import { useApi } from '@/lib/useApi';
 
@@ -55,7 +54,22 @@ export default function ExercisesScreen() {
           />
         </View>
         <View style={styles.searchBox}>
-          <Ionicons name="search" size={18} color={c.textMuted} />
+          {/* While searching, the icon turns into a back arrow that leaves the search. */}
+          {search ? (
+            <Pressable
+              onPress={() => {
+                Keyboard.dismiss();
+                setSearch('');
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Back to all exercises"
+              hitSlop={12}
+            >
+              <Ionicons name="arrow-back" size={20} color={c.accent} />
+            </Pressable>
+          ) : (
+            <Ionicons name="search" size={18} color={c.textMuted} />
+          )}
           <TextInput
             value={search}
             onChangeText={setSearch}
@@ -106,7 +120,7 @@ export default function ExercisesScreen() {
                 <View style={styles.rowText}>
                   <Text style={t.body}>{item.name}</Text>
                   <Text style={t.caption}>
-                    {[item.muscle_group?.name, item.equipment?.name, exerciseTypeLabels[item.exercise_type]]
+                    {[item.muscle_group?.name, item.equipment?.name]
                       .filter(Boolean)
                       .join(' · ')}
                   </Text>

@@ -130,7 +130,18 @@ export function SetRow({
     save({ set_type: next });
   };
 
+  // A set can only be ticked once every number is there, typed or hinted. Extra or assist weight may stay
+  // empty on bodyweight exercises, where empty means plain bodyweight.
+  const optionalWeight = exerciseType === 'weighted_bodyweight' || exerciseType === 'assisted_bodyweight';
+  const canTick =
+    set.is_completed ||
+    fields.every(
+      ({ field }) =>
+        (optionalWeight && field === 'weight_kg') || (parse(field, drafts[field]) ?? hints[field] ?? null) !== null,
+    );
+
   const toggleDone = () => {
+    if (!canTick) return;
     if (set.is_completed) {
       save({ ...values(), is_completed: false });
       return;
@@ -219,11 +230,13 @@ export function SetRow({
 
           <Pressable
             onPress={toggleDone}
-            style={styles.tickTarget}
+            disabled={!canTick}
+            style={[styles.tickTarget, !canTick && styles.tickDisabled]}
             hitSlop={4}
             accessibilityRole="checkbox"
-            accessibilityState={{ checked: done }}
+            accessibilityState={{ checked: done, disabled: !canTick }}
             accessibilityLabel={`Mark set ${set.set_number} ${done ? 'not done' : 'done'}`}
+            accessibilityHint={canTick ? undefined : 'Fill in every value first'}
           >
             <Animated.View style={{ transform: [{ scale: tickScale }] }}>
               <Animated.View
@@ -301,6 +314,7 @@ const useStyles = makeStyles((c) => ({
   inputFocused: { borderColor: c.accent, backgroundColor: c.surface },
   inputDone: { backgroundColor: 'transparent' },
   tickTarget: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  tickDisabled: { opacity: 0.35 },
   tick: {
     width: 36,
     height: 36,
