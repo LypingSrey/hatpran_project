@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Modal, Pressable, ScrollView, SectionList, Text, TextInput, View } from 'react-native';
+import { Keyboard, Modal, Pressable, ScrollView, SectionList, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { api } from '@/lib/api';
@@ -129,7 +129,22 @@ export function ExercisePicker({
         </View>
 
         <View style={styles.searchBox}>
-          <Ionicons name="search" size={18} color={c.textMuted} />
+          {/* While searching, the icon turns into a back arrow that leaves the search; picks are kept. */}
+          {search ? (
+            <Pressable
+              onPress={() => {
+                Keyboard.dismiss();
+                setSearch('');
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Back to all exercises"
+              hitSlop={12}
+            >
+              <Ionicons name="arrow-back" size={20} color={c.accent} />
+            </Pressable>
+          ) : (
+            <Ionicons name="search" size={18} color={c.textMuted} />
+          )}
           <TextInput
             value={search}
             onChangeText={setSearch}
