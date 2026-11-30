@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Notifications from 'expo-notifications';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, Text, Vibration, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, Chip, Field } from '@/components/ui';
@@ -31,18 +31,62 @@ function clearKept(workoutId: number) {
   if (kept.workoutId === workoutId) kept.endsAt = null;
 }
 
-// While an in-progress workout's screen is in front it shows the reminder itself; the banner and sound are for
-// when the lifter is anywhere else, including a screen opened on top of it.
+// While an in-progress workout's screen is in front it shows the reminder itself, so the banner is for when the
+// lifter is anywhere else, including a screen opened on top of it. The sound always plays: it's the cue to lift.
 let screenOpen = false;
 if (isNative) {
   Notifications.setNotificationHandler({
     handleNotification: async () => ({
       shouldShowBanner: !screenOpen,
       shouldShowList: true,
-      shouldPlaySound: !screenOpen,
+      shouldPlaySound: true,
       shouldSetBadge: false,
     }),
   });
+}
+
+// Long buzz, pause, long buzz: harder to miss than a haptic tap with the phone on a bench.
+const VIBRATION = [0, 400, 200, 400];
+
+// The web build has no notification sound, so it plays its own chime. Browsers only let a page make sound after
+// a tap, so the audio is unlocked when a rest starts (ticking a set) and reused when it ends.
+let audio: AudioContext | null = null;
+
+function unlockWebAudio() {
+  if (isNative) return;
+  const AudioCtx = globalThis.AudioContext ?? (globalThis as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!AudioCtx) return;
+  try {
+    audio ??= new AudioCtx();
+    void audio.resume();
+  } catch {
+    audio = null;
+  }
+}
+
+/** Three short rising beeps. */
+function webChime() {
+  if (!audio) return;
+  const start = audio.currentTime;
+  [660, 880, 1100].forEach((frequency, i) => {
+    const at = start + i * 0.22;
+    const osc = audio!.createOscillator();
+    const gain = audio!.createGain();
+    osc.frequency.value = frequency;
+    gain.gain.setValueAtTime(0.0001, at);
+    gain.gain.exponentialRampToValueAtTime(0.35, at + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.18);
+    osc.connect(gain).connect(audio!.destination);
+    osc.start(at);
+    osc.stop(at + 0.2);
+  });
+}
+
+/** The end-of-rest alarm in the app: a buzz everywhere that can vibrate, plus the chime on the web. */
+function alarm() {
+  finishHaptic();
+  Vibration.vibrate(VIBRATION);
+  webChime();
 }
 
 /**
@@ -57,6 +101,9 @@ async function scheduleReminder(seconds: number, body: string): Promise<string |
       await Notifications.setNotificationChannelAsync(CHANNEL, {
         name: 'Rest timer',
         importance: Notifications.AndroidImportance.HIGH,
+        sound: 'default',
+        enableVibrate: true,
+        vibrationPattern: VIBRATION,
       });
     }
     let { granted } = await Notifications.getPermissionsAsync();
@@ -138,6 +185,7 @@ export function useRestTimer(workoutId: number, inProgress: boolean) {
     setOver(false);
     reminder.current = scheduleReminder(length, body);
     askWebPermission();
+    unlockWebAudio();
   };
 
   /** Start (or restart) the rest. `next` names what comes after it, e.g. "Bench Press, set 3". */
@@ -172,7 +220,7 @@ export function useRestTimer(workoutId: number, inProgress: boolean) {
         setEndsAt(null);
         clearKept(workoutId);
         setOver(true);
-        finishHaptic();
+        alarm();
         webNotify(nextUp);
       }
     }, 250);
