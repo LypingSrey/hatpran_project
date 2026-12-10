@@ -1,6 +1,6 @@
 # HatPran app
 
-The React Native app for HatPran (Expo SDK 57 + Expo Router). It runs on iOS, Android and the web, and talks to
+The React Native app for HatPran (Expo SDK 58 + Expo Router). It runs on iOS, Android and the web, and talks to
 the Laravel API in [`../backend`](../backend).
 
 ## Run it

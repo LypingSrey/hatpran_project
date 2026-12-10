@@ -8,9 +8,10 @@ import { fonts, useColors } from '@/lib/theme';
 type IconName = ComponentProps<typeof Ionicons>['name'];
 
 /** Filled when active, outlined otherwise, so the current tab reads by shape as well as color. */
+// The tint is always one of the palette's strings, which is narrower than React Native's ColorValue.
 function tabIcon(active: IconName, inactive: IconName) {
   return function TabIcon({ focused, color, size }: { focused: boolean; color: ColorValue; size: number }) {
-    return <Ionicons name={focused ? active : inactive} size={size} color={color} />;
+    return <Ionicons name={focused ? active : inactive} size={size} color={color as string} />;
   };
 }
 

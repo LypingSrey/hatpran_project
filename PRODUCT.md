@@ -47,7 +47,7 @@ not on the number of features.
   unticked sets never count. Past bests can be entered by hand.
 - **Profile:** profile picture, lifetime stats, recent workouts and records, and account editing.
 - **Units:** weights are kilograms only.
-- **Stack:** Expo (SDK 57) / React Native app with Expo Router in `frontend/`, Laravel REST API with PostgreSQL in
+- **Stack:** Expo (SDK 58) / React Native app with Expo Router in `frontend/`, Laravel REST API with PostgreSQL in
   `backend/`. The app must keep running in Expo Go, so only native modules bundled with Expo Go can be used.
 - **Undecided:** whether to support languages other than English (such as Khmer), and what role the web build
   should play beyond being a secondary option.

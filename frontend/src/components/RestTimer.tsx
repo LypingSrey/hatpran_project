@@ -100,6 +100,7 @@ async function scheduleReminder(seconds: number, body: string): Promise<string |
     if (Platform.OS === 'android') {
       await Notifications.setNotificationChannelAsync(CHANNEL, {
         name: 'Rest timer',
+        // eslint-disable-next-line import/namespace -- exported, but the rule can't see through the compiled enum
         importance: Notifications.AndroidImportance.HIGH,
         sound: 'default',
         enableVibrate: true,

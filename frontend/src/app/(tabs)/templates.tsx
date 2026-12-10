@@ -61,7 +61,7 @@ export default function TemplatesScreen() {
         </View>
       }
       ListEmptyComponent={
-        error ? null : (
+        error ? undefined : (
           <EmptyState
             title="No templates yet"
             message="Save a routine like “Push Day” once, then start it with one tap."

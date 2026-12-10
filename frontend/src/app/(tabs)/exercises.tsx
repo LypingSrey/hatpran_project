@@ -105,10 +105,10 @@ export default function ExercisesScreen() {
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={styles.list}
           ListHeaderComponent={
-            exercises.error ? <ErrorBanner message={exercises.error} onRetry={exercises.refresh} /> : null
+            exercises.error ? <ErrorBanner message={exercises.error} onRetry={exercises.refresh} /> : undefined
           }
           ListEmptyComponent={
-            exercises.error ? null : <EmptyState title="No exercises match" message="Try a different search or filter." />
+            exercises.error ? undefined : <EmptyState title="No exercises match" message="Try a different search or filter." />
           }
           renderItem={({ item, index }) => (
             <GroupedRow index={index} total={list.length}>

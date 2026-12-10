@@ -46,8 +46,9 @@ export default function ProfileScreen() {
   const t = useText();
   const c = useColors();
 
-  const refresh = () =>
-    Promise.all([stats.refresh(), recent.refresh(), records.refresh(), calendar.refresh(), yearDays.refresh()]);
+  const refresh = async () => {
+    await Promise.all([stats.refresh(), recent.refresh(), records.refresh(), calendar.refresh(), yearDays.refresh()]);
+  };
   const error = stats.error ?? recent.error ?? records.error;
   const totals = stats.data?.data;
   const workouts = recent.data?.data ?? [];

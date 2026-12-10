@@ -194,7 +194,7 @@ export function ExercisePicker({
             keyboardDismissMode="on-drag"
             stickySectionHeadersEnabled
             contentContainerStyle={styles.list}
-            ListEmptyComponent={exercises ? empty : null}
+            ListEmptyComponent={exercises ? empty : undefined}
             renderSectionHeader={({ section }) =>
               section.title ? (
                 <Text style={styles.sectionHeader} accessibilityRole="header">

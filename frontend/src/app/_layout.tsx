@@ -19,7 +19,7 @@ import { AuthProvider, useAuth } from '@/lib/auth';
 import { fonts, makeStyles, spacing, type, useColors, useScheme } from '@/lib/theme';
 
 // Opening a screen by URL (or reloading on web) puts the tabs under it, so it still gets a back button.
-export const unstable_settings = { initialRouteName: '(tabs)' };
+export const unstable_settings = { anchor: '(tabs)' };
 
 /** Shown when a saved sign-in couldn't be checked on launch, e.g. no signal at the gym. */
 function CantConnect({ message }: { message: string }) {
@@ -61,6 +61,8 @@ function RootNavigator() {
         headerBackTitleStyle: { fontFamily: fonts.regular },
         headerStyle: { backgroundColor: c.background },
         headerShadowVisible: false,
+        // Screens lay out below an opaque header; since SDK 58 iOS 26+ would draw them underneath it.
+        headerTransparent: false,
         contentStyle: { backgroundColor: c.background },
       }}
     >
@@ -70,7 +72,8 @@ function RootNavigator() {
       </Stack.Protected>
 
       <Stack.Protected guard={isSignedIn}>
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        {/* The title is what the back button says on screens opened from the tabs. */}
+        <Stack.Screen name="(tabs)" options={{ title: 'Home', headerShown: false }} />
         <Stack.Screen name="workout/[id]" options={{ title: 'Workout' }} />
         <Stack.Screen name="workout/new" options={{ title: 'New workout', presentation: 'modal' }} />
         <Stack.Screen name="template/[id]" options={{ title: 'Template' }} />
