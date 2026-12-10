@@ -102,7 +102,7 @@ export function Field({ label, error, style, onFocus, onBlur, ...props }: TextIn
     <View style={styles.field}>
       <Text style={styles.fieldLabel}>{label}</Text>
       <TextInput
-        placeholderTextColor={c.textFaint}
+        placeholderTextColor={c.textMuted}
         selectionColor={c.accent}
         cursorColor={c.accent}
         {...props}

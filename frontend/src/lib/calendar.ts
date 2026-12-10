@@ -29,11 +29,16 @@ export function yearBounds(year: number): { from: Date; to: Date } {
   return { from: new Date(year, 0, 1), to: new Date(year + 1, 0, 1) };
 }
 
-/** How many days of `month` count toward its summary: up to today in the current month, none in a later one. */
-export function elapsedDays({ year, month }: Month, today = new Date()): number {
-  const end = new Date(year, month + 1, 0);
-  if (end <= today) return end.getDate();
-  return year === today.getFullYear() && month === today.getMonth() ? today.getDate() : 0;
+/**
+ * How many days of `month` count toward its summary: those from `since` (the day the account was made) up to
+ * today. None in a later month, or in a month that ended before `since`.
+ */
+export function elapsedDays({ year, month }: Month, today = new Date(), since?: Date): number {
+  const first = new Date(year, month, 1);
+  const last = new Date(year, month + 1, 0);
+  const start = since && since > first ? new Date(since.getFullYear(), since.getMonth(), since.getDate()) : first;
+  const end = last < today ? last : new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  return end < start ? 0 : Math.round((end.getTime() - start.getTime()) / 86_400_000) + 1;
 }
 
 /** The month as weeks of seven days, Monday first, padded with null before the 1st and after the last day. */

@@ -19,7 +19,8 @@ HatPran keep your personal records up to date automatically.
   to resume the one in progress.
 - **Last session's numbers:** an empty set shows what you did last time as a hint, so repeating it is one tap.
 - **Rest timer:** ticking a set starts a countdown (1, 2 or 3 minutes or your own length) with a buzz and a
-  notification when it ends, even with the phone locked.
+  notification when it ends, even with the phone locked. The end is marked with a sound and a vibration, in the
+  app and in the browser (where the device supports vibrating).
 - **Workout complete screen:** finishing shows the session's duration, volume, sets and any new records, with a
   box for notes on how it went. New workouts suggest a name (Leg day, Push day, or one for the time of day).
 - **Templates:** save a routine once and start it again with one tap. HatPran tracks how often you use each one.

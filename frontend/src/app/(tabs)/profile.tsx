@@ -124,6 +124,7 @@ export default function ProfileScreen() {
             month={month}
             onMonthChange={setMonth}
             workouts={calendarWorkouts}
+            since={user ? new Date(user.created_at) : undefined}
             error={calendar.error}
             onRetry={calendar.refresh}
           />
@@ -136,6 +137,7 @@ export default function ProfileScreen() {
               setCalendarView('month');
             }}
             workouts={yearWorkouts}
+            since={user ? new Date(user.created_at) : undefined}
             error={yearDays.error}
             onRetry={yearDays.refresh}
           />
@@ -216,7 +218,8 @@ export default function ProfileScreen() {
         </Link>
       </View>
 
-      <Text style={[t.caption, styles.server]}>Server: {API_URL}</Text>
+      {/* Which API the app talks to, for testing on a phone; release builds leave it out. */}
+      {__DEV__ ? <Text style={[t.caption, styles.server]}>Server: {API_URL}</Text> : null}
     </ScrollView>
   );
 }

@@ -66,7 +66,8 @@ export default function LoginScreen() {
 
           <Button title="New here? Create an account" variant="ghost" onPress={() => router.push('/register')} />
 
-          <Text style={[t.caption, styles.server]}>Server: {API_URL}</Text>
+          {/* Which API the app talks to, for testing on a phone; release builds leave it out. */}
+          {__DEV__ ? <Text style={[t.caption, styles.server]}>Server: {API_URL}</Text> : null}
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
