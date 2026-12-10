@@ -9,11 +9,12 @@ use App\Models\WorkoutTemplate;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use RuntimeException;
 
 /**
  * A demo account with two months of history: 3–5 workouts a week rotating through
  * Push, Pull, Leg, Arm and Cardio templates, with weights creeping up over time.
- * Re-running replaces the account. Run: php artisan db:seed --class=TestProSeeder
+ * Re-running replaces the account. Its password is public, so it never runs in production. Run: php artisan db:seed --class=TestProSeeder
  */
 class TestProSeeder extends Seeder
 {
@@ -63,6 +64,10 @@ class TestProSeeder extends Seeder
 
     public function run(): void
     {
+        if (app()->isProduction()) {
+            throw new RuntimeException('TestProSeeder creates an account with a public password and must not run in production.');
+        }
+
         mt_srand(42); // Same history on every run.
 
         DB::transaction(function () {
@@ -121,12 +126,14 @@ class TestProSeeder extends Seeder
 
         foreach (self::TEMPLATES[$template->name] as $order => [$name, $setCount, $reps, $kg]) {
             $exercise = $exercises[$name];
+            // Plain bodyweight on an exercise that can be weighted is logged as 0 kg, as the app asks for.
+            $kg ??= $exercise->exercise_type === 'weighted_bodyweight' ? 0 : null;
             $workoutExercise = $workout->workoutExercises()->create(['exercise_id' => $exercise->id, 'order' => $order]);
 
             // A lighter warmup before the first, heaviest lift.
             $sets = $order === 0 && $kg ? [['warmup', $kg * 0.5, $reps + 2]] : [];
             for ($i = 0; $i < $setCount; $i++) {
-                $sets[] = ['normal', $kg ? $kg * (1 + 0.1 * $progress) : null, $reps ? max(1, $reps - mt_rand(0, $i)) : null];
+                $sets[] = ['normal', $kg === null ? null : $kg * (1 + 0.1 * $progress), $reps ? max(1, $reps - mt_rand(0, $i)) : null];
             }
 
             foreach ($sets as $number => [$type, $weight, $setReps]) {

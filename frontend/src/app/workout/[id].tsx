@@ -12,6 +12,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { Keyframe, LayoutAnimationConfig } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -23,7 +24,7 @@ import { Button, Card, ErrorBanner, Field, Loading, useText } from '@/components
 import { api, type SetInput } from '@/lib/api';
 import { confirm, showError } from '@/lib/dialogs';
 import { useAuth } from '@/lib/auth';
-import { easeOut, enter, finishHaptic, motionCurve } from '@/lib/motion';
+import { easeOut, enter, enterAfter, finishHaptic, motionCurve } from '@/lib/motion';
 import {
   countsTowardVolume,
   formatClock,
@@ -44,7 +45,31 @@ import { useApi } from '@/lib/useApi';
 export default function WorkoutScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const workoutId = Number(id);
-  const { data, error, isLoading, refresh, setData } = useApi(() => api.workout(workoutId), [workoutId]);
+
+  // A swiped-away set waiting out its Undo offer; leaving the screen deletes it for good.
+  const pendingDelete = useRef<{ set: ExerciseSet; commit: () => Promise<void> } | null>(null);
+  /** Settles once every set delete already sent has been answered. */
+  const deletesSent = useRef<Promise<unknown>>(Promise.resolve());
+  const undo = useRef<() => void>(() => {});
+  const undoTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const [undoLabel, setUndoLabel] = useState<string | null>(null);
+
+  // A swiped-away set leaves the list at once but is only deleted on the server once the Undo offer lapses,
+  // another set is swiped, the workout is reloaded, finished or deleted, or the screen is left.
+  const commitPendingDelete = async () => {
+    clearTimeout(undoTimer.current);
+    const pending = pendingDelete.current;
+    pendingDelete.current = null;
+    setUndoLabel(null);
+    if (pending) deletesSent.current = Promise.all([deletesSent.current, pending.commit()]);
+    await deletesSent.current;
+  };
+
+  // Loading waits for the swiped-away set to be deleted; otherwise the server would send it back.
+  const { data, error, isLoading, refresh, setData } = useApi(async () => {
+    await commitPendingDelete();
+    return api.workout(workoutId);
+  }, [workoutId]);
   const [newRecords, setNewRecords] = useState<PersonalRecord[] | null>(null);
   const [finishing, setFinishing] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -61,11 +86,6 @@ export default function WorkoutScreen() {
 
   const workout = data?.data;
 
-  // A swiped-away set waiting out its Undo offer; leaving the screen deletes it for good.
-  const pendingDelete = useRef<{ set: ExerciseSet; commit: () => Promise<void> } | null>(null);
-  const undo = useRef<() => void>(() => {});
-  const undoTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const [undoLabel, setUndoLabel] = useState<string | null>(null);
   useEffect(
     () => () => {
       clearTimeout(undoTimer.current);
@@ -130,11 +150,24 @@ export default function WorkoutScreen() {
   const replaceWorkout = (updater: (w: Workout) => Workout) =>
     setData((current) => (current ? { data: updater(current.data) } : current));
 
+  // Sets are always numbered 1, 2, 3 by place: while a delete waits out its Undo, the server's numbers still
+  // count the set that is gone from the list.
+  const renumber = (sets: ExerciseSet[]) =>
+    sets.map((s, i) => (s.set_number === i + 1 ? s : { ...s, set_number: i + 1 }));
+
   const replaceSets = (workoutExerciseId: number, updater: (sets: ExerciseSet[]) => ExerciseSet[]) =>
     replaceWorkout((w) => ({
       ...w,
-      exercises: w.exercises?.map((we) => (we.id === workoutExerciseId ? { ...we, sets: updater(we.sets ?? []) } : we)),
+      exercises: w.exercises?.map((we) =>
+        we.id === workoutExerciseId ? { ...we, sets: renumber(updater(we.sets ?? [])) } : we,
+      ),
     }));
+
+  /** Puts a set back where it was, unless a reload already has. */
+  const insertSet = (workoutExerciseId: number, set: ExerciseSet, index: number) =>
+    replaceSets(workoutExerciseId, (sets) =>
+      sets.some((s) => s.id === set.id) ? sets : [...sets.slice(0, index), set, ...sets.slice(index)],
+    );
 
   // Show the change at once (ticks turn green without waiting on gym signal), then take the server's
   // version; if the save fails, put the set back as it was and say so.
@@ -176,32 +209,20 @@ export default function WorkoutScreen() {
   // Take the set off at once and number the rest 1, 2, 3 as the server will; if the delete fails, put it back.
   const removeSet = async (we: WorkoutExercise, set: ExerciseSet) => {
     const index = (we.sets ?? []).findIndex((s) => s.id === set.id);
-    const renumber = (sets: ExerciseSet[]) => sets.map((s, i) => ({ ...s, set_number: i + 1 }));
-    replaceSets(we.id, (sets) => renumber(sets.filter((s) => s.id !== set.id)));
+    replaceSets(we.id, (sets) => sets.filter((s) => s.id !== set.id));
     try {
       await api.deleteSet(set.id);
     } catch (e) {
-      replaceSets(we.id, (sets) => renumber([...sets.slice(0, index), set, ...sets.slice(index)]));
+      insertSet(we.id, set, index);
       showError(e);
     }
-  };
-
-  // A swiped-away set leaves the list at once but is only deleted on the server once the Undo offer lapses,
-  // another set is swiped, the workout is finished or the screen is left.
-  const commitPendingDelete = async () => {
-    clearTimeout(undoTimer.current);
-    const pending = pendingDelete.current;
-    pendingDelete.current = null;
-    setUndoLabel(null);
-    await pending?.commit();
   };
 
   const swipeRemoveSet = (we: WorkoutExercise, set: ExerciseSet) => {
     void commitPendingDelete();
     const index = (we.sets ?? []).findIndex((s) => s.id === set.id);
-    const renumber = (sets: ExerciseSet[]) => sets.map((s, i) => ({ ...s, set_number: i + 1 }));
-    const putBack = () => replaceSets(we.id, (sets) => renumber([...sets.slice(0, index), set, ...sets.slice(index)]));
-    replaceSets(we.id, (sets) => renumber(sets.filter((s) => s.id !== set.id)));
+    const putBack = () => insertSet(we.id, set, index);
+    replaceSets(we.id, (sets) => sets.filter((s) => s.id !== set.id));
     pendingDelete.current = {
       set,
       commit: () =>
@@ -255,6 +276,8 @@ export default function WorkoutScreen() {
       `${we.exercise?.name ?? 'This exercise'} and its sets will be removed from this workout.`,
       'Remove',
       async () => {
+        // A set still waiting out its Undo may belong to this exercise, so it goes first.
+        await commitPendingDelete();
         const index = (workout.exercises ?? []).findIndex((e) => e.id === we.id);
         replaceWorkout((w) => ({ ...w, exercises: w.exercises?.filter((e) => e.id !== we.id) }));
         try {
@@ -274,7 +297,14 @@ export default function WorkoutScreen() {
     setReorderOpen(false);
     const moved = ordered.filter((we, index) => we.order !== index);
     if (moved.length === 0) return;
-    replaceWorkout((w) => ({ ...w, exercises: ordered.map((we, index) => ({ ...we, order: index })) }));
+    // Only the order comes from the sheet. Sets saved and exercises added while it was open stay as they are now.
+    const place = new Map(ordered.map((we, index) => [we.id, index]));
+    replaceWorkout((w) => ({
+      ...w,
+      exercises: (w.exercises ?? [])
+        .map((we) => ({ ...we, order: place.get(we.id) ?? we.order }))
+        .sort((a, b) => (place.get(a.id) ?? ordered.length) - (place.get(b.id) ?? ordered.length)),
+    }));
     try {
       await Promise.all(moved.map((we) => api.moveWorkoutExercise(we.id, ordered.indexOf(we))));
     } catch (e) {
@@ -315,6 +345,7 @@ export default function WorkoutScreen() {
 
   const remove = () =>
     confirm('Delete workout?', 'This workout and its sets will be permanently deleted.', 'Delete', async () => {
+      await commitPendingDelete();
       try {
         await api.deleteWorkout(workout.id);
         rest.stop();
@@ -359,6 +390,22 @@ export default function WorkoutScreen() {
               </Text>
             </View>
 
+            {/* How it went, in the lifter's words. A finished workout without any keeps the box as a way to add it. */}
+            {workout.notes || workout.is_completed ? (
+              <Pressable
+                onPress={() => router.push(`/workout/edit/${workout.id}`)}
+                style={({ pressed }) => pressed && styles.descriptionPressed}
+                accessibilityRole="button"
+                accessibilityLabel={workout.notes ? `Description: ${workout.notes}` : 'Add a description'}
+                accessibilityHint="Opens the workout's details to edit"
+              >
+                <Card style={styles.description}>
+                  <Text style={t.caption}>Description</Text>
+                  <Text style={workout.notes ? t.body : t.muted}>{workout.notes || 'Add how the workout went'}</Text>
+                </Card>
+              </Pressable>
+            ) : null}
+
             <Card style={[styles.summary, compact && styles.summaryCompact]}>
               <View style={styles.summaryRow}>
                 <View style={styles.summaryMain}>
@@ -402,12 +449,6 @@ export default function WorkoutScreen() {
                 />
               </View>
             </Card>
-
-            {workout.notes ? (
-              <Card>
-                <Text style={t.body}>{workout.notes}</Text>
-              </Card>
-            ) : null}
 
             {(workout.exercises ?? []).length === 0 ? (
               <Card>
@@ -610,46 +651,52 @@ function ReorderExercises({
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <SafeAreaView style={styles.flex} edges={['top', 'bottom']}>
-        <View style={styles.sheetHeader}>
-          <Button title="Cancel" variant="ghost" onPress={onClose} />
-          <Text style={t.heading}>Reorder exercises</Text>
-          <Button title="Done" variant="ghost" onPress={() => onDone(list)} />
-        </View>
-        <Text style={[t.muted, styles.sheetHint]}>Drag the handles to change the order.</Text>
-        <ScrollView contentContainerStyle={styles.sheetBody}>
-          <Card flush>
-            <DragList
-              items={list}
-              keyOf={(we) => we.id}
-              rowHeight={REORDER_ROW}
-              onMove={(from, to) => setList((current) => moveItem(current, from, to))}
-              renderRow={(we, index, handle) => (
-                <View style={[styles.reorderRow, index > 0 && styles.reorderDivider]}>
-                  {handle}
-                  <View style={styles.flexText}>
-                    <Text style={t.body} numberOfLines={1}>
-                      {we.exercise?.name ?? 'Exercise'}
-                    </Text>
-                    <Text style={t.caption}>
-                      {(we.sets ?? []).length} set{(we.sets ?? []).length === 1 ? '' : 's'}
-                    </Text>
+      {/* A Modal is its own window on Android, out of reach of the app's gesture root. */}
+      <GestureHandlerRootView style={styles.flex}>
+        <SafeAreaView style={styles.flex} edges={['top', 'bottom']}>
+          <View style={styles.sheetHeader}>
+            <Button title="Cancel" variant="ghost" onPress={onClose} />
+            <Text style={t.heading}>Reorder exercises</Text>
+            <Button title="Done" variant="ghost" onPress={() => onDone(list)} />
+          </View>
+          <Text style={[t.muted, styles.sheetHint]}>Drag the handles to change the order.</Text>
+          <ScrollView contentContainerStyle={styles.sheetBody}>
+            <Card flush>
+              <DragList
+                items={list}
+                keyOf={(we) => we.id}
+                rowHeight={REORDER_ROW}
+                onMove={(from, to) => setList((current) => moveItem(current, from, to))}
+                renderRow={(we, index, handle) => (
+                  <View style={[styles.reorderRow, index > 0 && styles.reorderDivider]}>
+                    {handle}
+                    <View style={styles.flexText}>
+                      <Text style={t.body} numberOfLines={1}>
+                        {we.exercise?.name ?? 'Exercise'}
+                      </Text>
+                      <Text style={t.caption}>
+                        {(we.sets ?? []).length} set{(we.sets ?? []).length === 1 ? '' : 's'}
+                      </Text>
+                    </View>
                   </View>
-                </View>
-              )}
-            />
-          </Card>
-        </ScrollView>
-      </SafeAreaView>
+                )}
+              />
+            </Card>
+          </ScrollView>
+        </SafeAreaView>
+      </GestureHandlerRootView>
     </Modal>
   );
 }
 
-// The check settles in from 80% rather than growing out of nothing.
-const badgeIn = new Keyframe({
-  0: { opacity: 0, transform: [{ scale: 0.8 }] },
-  100: { opacity: 1, transform: [{ scale: 1 }], easing: motionCurve },
-}).duration(300);
+// The check settles in from 80% rather than growing out of nothing. The web only fades, for the reason in `enter`.
+const badgeIn =
+  Platform.OS === 'web'
+    ? enter
+    : new Keyframe({
+        0: { opacity: 0, transform: [{ scale: 0.8 }] },
+        100: { opacity: 1, transform: [{ scale: 1 }], easing: motionCurve },
+      }).duration(300);
 
 /**
  * Full-screen congratulations after Finish: the session's totals, any new records and a box for notes on how it
@@ -716,7 +763,7 @@ function WorkoutComplete({
           <Animated.View entering={badgeIn} style={styles.doneBadge}>
             <Ionicons name="checkmark" size={48} color={c.onSuccess} />
           </Animated.View>
-          <Animated.View entering={enter.delay(120)} style={styles.doneHead}>
+          <Animated.View entering={enterAfter(120)} style={styles.doneHead}>
             <Text style={[t.largeTitle, styles.center]} accessibilityRole="header">
               Workout complete
             </Text>
@@ -726,7 +773,7 @@ function WorkoutComplete({
             </Text>
           </Animated.View>
 
-          <Animated.View entering={enter.delay(200)} style={styles.doneCards}>
+          <Animated.View entering={enterAfter(200)} style={styles.doneCards}>
             <Card style={styles.doneStats}>
               {stats.map((stat) => (
                 <View key={stat.label} style={styles.doneStat}>
@@ -783,6 +830,8 @@ const useStyles = makeStyles((c) => ({
     gap: spacing.md,
   },
   titleBlock: { gap: 2, paddingHorizontal: spacing.xs, marginBottom: spacing.xs },
+  description: { gap: spacing.xs },
+  descriptionPressed: { opacity: 0.7 },
   summary: { gap: spacing.md, padding: spacing.lg + 2 },
   summaryCompact: { gap: spacing.sm, padding: spacing.md + 2 },
   figureCompact: { fontSize: 36, lineHeight: 42 },

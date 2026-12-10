@@ -45,8 +45,11 @@ if (isNative) {
   });
 }
 
-// Long buzz, pause, long buzz: harder to miss than a haptic tap with the phone on a bench.
-const VIBRATION = [0, 400, 200, 400];
+// Long buzz, pause, long buzz: harder to miss than a haptic tap with the phone on a bench. Each platform reads
+// the numbers its own way: Android starts with a wait, browsers with a buzz, and on iOS every buzz is a fixed
+// 400 ms and the numbers are when the next one starts.
+const ANDROID_VIBRATION = [0, 400, 200, 400];
+const VIBRATION = Platform.select({ ios: [0, 600], web: [400, 200, 400], default: ANDROID_VIBRATION });
 
 // The web build has no notification sound, so it plays its own chime. Browsers only let a page make sound after
 // a tap, so the audio is unlocked when a rest starts (ticking a set) and reused when it ends.
@@ -100,10 +103,11 @@ async function scheduleReminder(seconds: number, body: string): Promise<string |
     if (Platform.OS === 'android') {
       await Notifications.setNotificationChannelAsync(CHANNEL, {
         name: 'Rest timer',
+        // eslint-disable-next-line import/namespace -- exported, but the rule can't see through the compiled enum
         importance: Notifications.AndroidImportance.HIGH,
         sound: 'default',
         enableVibrate: true,
-        vibrationPattern: VIBRATION,
+        vibrationPattern: ANDROID_VIBRATION,
       });
     }
     let { granted } = await Notifications.getPermissionsAsync();

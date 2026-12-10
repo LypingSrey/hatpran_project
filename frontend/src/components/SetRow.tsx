@@ -122,7 +122,19 @@ export function SetRow({
   const isDirty = fields.some(({ field }) => parse(field, drafts[field]) !== set[field]);
 
   const saveIfDirty = () => {
-    if (isDirty) save(values());
+    if (!isDirty) return;
+    // A ticked set keeps its numbers: a field cleared and left empty goes back to what was saved.
+    const changes = values();
+    if (set.is_completed) {
+      const saved = toDrafts(set);
+      const cleared = fields.filter(({ field }) => changes[field] == null && set[field] != null);
+      for (const { field } of cleared) changes[field] = set[field];
+      if (cleared.length > 0) {
+        setDrafts((d) => ({ ...d, ...Object.fromEntries(cleared.map(({ field }) => [field, saved[field]])) }));
+      }
+      if (fields.every(({ field }) => changes[field] === set[field])) return;
+    }
+    save(changes);
   };
 
   const cycleType = () => {
@@ -130,15 +142,11 @@ export function SetRow({
     save({ set_type: next });
   };
 
-  // A set can only be ticked once every number is there, typed or hinted. Extra or assist weight may stay
-  // empty on bodyweight exercises, where empty means plain bodyweight.
-  const optionalWeight = exerciseType === 'weighted_bodyweight' || exerciseType === 'assisted_bodyweight';
+  // A set can only be ticked once every number is there, typed or hinted. Plain bodyweight on a weighted or
+  // assisted exercise is entered as 0 kg.
   const canTick =
     set.is_completed ||
-    fields.every(
-      ({ field }) =>
-        (optionalWeight && field === 'weight_kg') || (parse(field, drafts[field]) ?? hints[field] ?? null) !== null,
-    );
+    fields.every(({ field }) => (parse(field, drafts[field]) ?? hints[field] ?? null) !== null);
 
   const toggleDone = () => {
     if (!canTick) return;

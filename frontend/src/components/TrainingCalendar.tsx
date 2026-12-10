@@ -26,7 +26,7 @@ export function MonthCalendar({
 }: {
   month: Month;
   onMonthChange: (month: Month) => void;
-  /** The day the account was made: earlier days are neither rest days nor counted. */
+  /** The day the account was made, or of the first workout if earlier: days before it are neither rest days nor counted. */
   since?: Date;
   /** Finished workouts started in `month`; undefined while that month loads. */
   workouts: Workout[] | undefined;
@@ -44,7 +44,8 @@ export function MonthCalendar({
   const days = groupByDay(workouts ?? []);
   const trainedCount = days.size;
   // Rest days only count once a day has passed or is today; the rest of the month hasn't happened yet.
-  const elapsed = elapsedDays(month, today, since);
+  // Never fewer than the days trained, which can run ahead of `since` while it loads.
+  const elapsed = Math.max(trainedCount, elapsedDays(month, today, since));
   const sinceKey = since ? toDateInput(since) : '';
   const title = new Date(month.year, month.month, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
 
@@ -92,7 +93,7 @@ export function MonthCalendar({
               const key = toDateInput(date);
               const count = days.get(key)?.length ?? 0;
               const isFuture = key > todayKey;
-              const restLabel = key < sinceKey ? 'before you joined' : 'rest day';
+              const restLabel = key < sinceKey ? 'before you started' : 'rest day';
               const status = isFuture ? 'upcoming' : count > 0 ? `${count} workout${count === 1 ? '' : 's'}` : restLabel;
               return (
                 <Pressable
@@ -175,7 +176,7 @@ export function YearCalendar({
   year: number;
   onYearChange: (year: number) => void;
   onPickMonth: (month: Month) => void;
-  /** The day the account was made: months before it are left out and earlier days get no rest dot. */
+  /** The day the account was made, or of the first workout if earlier: months before it are left out and earlier days get no rest dot. */
   since?: Date;
   /** Finished workouts started in `year`; undefined while that year loads. */
   workouts: WorkoutDay[] | undefined;
@@ -189,10 +190,10 @@ export function YearCalendar({
   const todayKey = toDateInput(today);
   const days = groupByDay(workouts ?? []);
   const sinceKey = since ? toDateInput(since) : '';
-  // The year the account was made starts at that month rather than with months of empty dots.
+  // The first year starts at its first month rather than with months of empty dots.
   const firstMonth = since && since.getFullYear() === year ? since.getMonth() : 0;
   const months: Month[] = Array.from({ length: 12 - firstMonth }, (_, i) => ({ year, month: firstMonth + i }));
-  const elapsed = months.reduce((sum, m) => sum + elapsedDays(m, today, since), 0);
+  const elapsed = Math.max(days.size, months.reduce((sum, m) => sum + elapsedDays(m, today, since), 0));
 
   return (
     <View style={styles.wrap}>

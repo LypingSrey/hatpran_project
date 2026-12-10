@@ -47,7 +47,7 @@ export default function RecordsScreen() {
         </View>
       }
       ListEmptyComponent={
-        error ? null : (
+        error ? undefined : (
           <EmptyState
             title="No records yet"
             message="Finish a workout with ticked sets, or add a best you set before, and it will appear here."

@@ -120,12 +120,12 @@ export default function WorkoutsScreen() {
         </View>
       }
       ListEmptyComponent={
-        history.error ? null : (
+        history.error ? undefined : (
           <EmptyState title="No finished workouts yet" message="Finish a workout and it will show up here." />
         )
       }
       ListFooterComponent={
-        moreError ? <ErrorBanner message={moreError} onRetry={loadMore} /> : loadingMore ? <Loading /> : null
+        moreError ? <ErrorBanner message={moreError} onRetry={loadMore} /> : loadingMore ? <Loading /> : undefined
       }
       // Each month is its own group under a heading, so a long history stays easy to scan.
       renderItem={({ item, index }) => {

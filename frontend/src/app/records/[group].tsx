@@ -42,7 +42,7 @@ export default function RecordCategoryScreen() {
         </View>
       }
       ListEmptyComponent={
-        error ? null : <EmptyState title="No records here yet" message="Records for this muscle group will show up here." />
+        error ? undefined : <EmptyState title="No records here yet" message="Records for this muscle group will show up here." />
       }
       renderItem={({ item, index }) => (
         <GroupedRow index={index} total={exercises.length}>

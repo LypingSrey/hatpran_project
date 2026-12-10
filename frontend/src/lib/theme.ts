@@ -1,5 +1,5 @@
 import { useContext } from 'react';
-import { StyleSheet, useColorScheme, type TextStyle } from 'react-native';
+import { StyleSheet, useColorScheme, type ImageStyle, type TextStyle, type ViewStyle } from 'react-native';
 
 import { resolveScheme } from './appearance';
 import { AppearanceContext } from './appearanceContext';
@@ -97,7 +97,7 @@ export function useColors(): Colors {
  * Styles that depend on the palette, built once per scheme:
  * `const useStyles = makeStyles((c) => ({ ... }))` at module level, then `const styles = useStyles()`.
  */
-export function makeStyles<T extends StyleSheet.NamedStyles<T>>(factory: (c: Colors) => T): () => T {
+export function makeStyles<T extends { [K in keyof T]: ViewStyle | TextStyle | ImageStyle }>(factory: (c: Colors) => T): () => T {
   const cache = new Map<Colors, T>();
   return function useStyles() {
     const c = useColors();

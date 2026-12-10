@@ -144,6 +144,8 @@ export interface UserStats {
   total_sets: number;
   total_volume: number;
   records_count: number;
+  /** When the earliest finished workout started; null before the first one. */
+  first_workout_at: string | null;
 }
 
 export interface Paginated<T> {

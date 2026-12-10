@@ -41,6 +41,13 @@ export function elapsedDays({ year, month }: Month, today = new Date(), since?: 
   return end < start ? 0 : Math.round((end.getTime() - start.getTime()) / 86_400_000) + 1;
 }
 
+/** The earlier of two timestamps, the second of which may be missing. */
+export function earliest(a: string, b: string | null | undefined): Date {
+  const first = new Date(a);
+  const second = b ? new Date(b) : first;
+  return second < first ? second : first;
+}
+
 /** The month as weeks of seven days, Monday first, padded with null before the 1st and after the last day. */
 export function monthGrid({ year, month }: Month): (Date | null)[][] {
   const daysInMonth = new Date(year, month + 1, 0).getDate();

@@ -110,7 +110,7 @@ export default function EditWorkoutScreen() {
 
         <Field label="Name" value={name} onChangeText={setName} error={error?.field('name')} />
         <Field
-          label="Notes"
+          label="Description"
           value={notes}
           onChangeText={setNotes}
           placeholder="How did it go?"

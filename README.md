@@ -40,7 +40,7 @@ HatPran keep your personal records up to date automatically.
 | Folder | What | Stack |
 | --- | --- | --- |
 | [`backend/`](backend) | REST API | PHP 8.3+, Laravel 13, Sanctum token auth, PostgreSQL 17 |
-| [`frontend/`](frontend) | Mobile + web app | React Native 0.86, Expo SDK 57, Expo Router, TypeScript |
+| [`frontend/`](frontend) | Mobile + web app | React Native 0.88, Expo SDK 58, Expo Router, TypeScript |
 
 ## Getting started
 
