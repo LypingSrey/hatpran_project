@@ -291,7 +291,7 @@ const useStyles = makeStyles((c) => ({
     backgroundColor: c.surfaceMuted,
   },
   selectLocked: { opacity: 0.7 },
-  placeholder: { color: c.textFaint },
+  placeholder: { color: c.textMuted },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   notice: { gap: spacing.md, padding: spacing.lg, borderRadius: radius.card, backgroundColor: c.highlight },
   save: { marginTop: spacing.sm },

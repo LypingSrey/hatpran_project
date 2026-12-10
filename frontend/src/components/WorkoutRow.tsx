@@ -17,9 +17,12 @@ export function WorkoutRow({ workout }: { workout: Workout }) {
   const sets = workout.total_sets ?? 0;
   const summary = [
     formatDuration(workout.duration_seconds),
-    `${formatNumber(workout.total_volume ?? 0, 0)} kg`,
+    // Cardio and bodyweight sessions lift no measured weight, so they skip the volume.
+    workout.total_volume ? `${formatNumber(workout.total_volume, 0)} kg` : null,
     `${sets} set${sets === 1 ? '' : 's'}`,
-  ].join(' · ');
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
   return (
     <Pressable

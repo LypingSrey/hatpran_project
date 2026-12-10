@@ -149,7 +149,7 @@ export function ExercisePicker({
             value={search}
             onChangeText={setSearch}
             placeholder="Search all exercises"
-            placeholderTextColor={c.textFaint}
+            placeholderTextColor={c.textMuted}
             selectionColor={c.accent}
             autoCorrect={false}
             clearButtonMode="while-editing"

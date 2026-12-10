@@ -1,16 +1,20 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
-import { Fragment, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { DragList, moveItem } from '@/components/DragList';
 import { ExercisePicker } from '@/components/ExercisePicker';
 import { Stepper } from '@/components/Stepper';
-import { Button, Card, Chip, ErrorBanner, Field, Rule, Section, useText } from '@/components/ui';
+import { Button, Card, Chip, ErrorBanner, Field, Section, useText } from '@/components/ui';
 import { api } from '@/lib/api';
 import { offerResumeIfBusy } from '@/lib/dialogs';
 import { makeStyles, spacing, useColors } from '@/lib/theme';
 import type { Exercise } from '@/lib/types';
 import { errorMessage } from '@/lib/useApi';
+
+// Every row is the same height so the list can be reordered by dragging.
+const ENTRY_HEIGHT = 68;
 
 interface Entry {
   exercise: Exercise;
@@ -78,12 +82,18 @@ export default function NewWorkoutScreen() {
           <Text style={t.muted}>Add the exercises you plan to do. You can add more sets as you go.</Text>
         ) : (
           <Card flush>
-            {entries.map((entry, index) => (
-              <Fragment key={entry.exercise.id}>
-                {index > 0 ? <Rule /> : null}
-                <View style={styles.entry}>
+            <DragList
+              items={entries}
+              keyOf={(entry) => entry.exercise.id}
+              rowHeight={ENTRY_HEIGHT}
+              onMove={(from, to) => setEntries((current) => moveItem(current, from, to))}
+              renderRow={(entry, index, handle) => (
+                <View style={[styles.entry, index > 0 && styles.entryDivider]}>
+                  {handle}
                   <View style={styles.entryText}>
-                    <Text style={t.body}>{entry.exercise.name}</Text>
+                    <Text style={t.body} numberOfLines={1}>
+                      {entry.exercise.name}
+                    </Text>
                     <Text style={t.caption}>
                       {entry.sets} set{entry.sets === 1 ? '' : 's'}
                     </Text>
@@ -98,8 +108,8 @@ export default function NewWorkoutScreen() {
                     <Ionicons name="close" size={22} color={c.textMuted} />
                   </Pressable>
                 </View>
-              </Fragment>
-            ))}
+              )}
+            />
           </Card>
         )}
         <Button title="Add exercises" icon="add" variant="secondary" onPress={() => setPickerOpen(true)} />
@@ -130,7 +140,16 @@ const useStyles = makeStyles((c) => ({
   name: { gap: spacing.sm },
   suggestions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   section: { marginTop: spacing.xl },
-  entry: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 68, paddingVertical: spacing.sm, paddingLeft: spacing.lg, paddingRight: spacing.sm },
+  entry: {
+    height: ENTRY_HEIGHT,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingLeft: spacing.xs,
+    paddingRight: spacing.sm,
+    backgroundColor: c.surface,
+  },
+  entryDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.rule },
   entryText: { flex: 1, gap: 2 },
   remove: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   start: { marginTop: spacing.xl },

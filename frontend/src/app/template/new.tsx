@@ -1,10 +1,11 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
-import { Fragment, useState } from 'react';
-import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { DragList, moveItem } from '@/components/DragList';
 import { ExercisePicker } from '@/components/ExercisePicker';
-import { Button, Card, ErrorBanner, Field, Rule, Section, useText } from '@/components/ui';
+import { Button, Card, ErrorBanner, Field, Section, useText } from '@/components/ui';
 import { ApiError, api } from '@/lib/api';
 import { makeStyles, radius, spacing, type, useColors } from '@/lib/theme';
 import type { Exercise } from '@/lib/types';
@@ -14,6 +15,9 @@ interface Entry {
   targetSets: string;
   targetReps: string;
 }
+
+// Every row is the same height so the list can be reordered by dragging.
+const ENTRY_HEIGHT = 108;
 
 function toInt(value: string): number | null {
   const n = Number.parseInt(value, 10);
@@ -63,29 +67,37 @@ export default function NewTemplateScreen() {
       <Section title="Exercises" style={styles.section}>
         {entries.length > 0 ? (
           <Card flush>
-            {entries.map((entry, index) => (
-              <Fragment key={entry.exercise.id}>
-                {index > 0 ? <Rule /> : null}
-                <View style={styles.entry}>
-                  <View style={styles.entryHeader}>
-                    <Text style={[t.body, styles.flex]}>{entry.exercise.name}</Text>
-                    <Pressable
-                      onPress={() => setEntries((current) => current.filter((_, i) => i !== index))}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Remove ${entry.exercise.name}`}
-                      style={styles.remove}
-                    >
-                      <Ionicons name="close" size={22} color={c.textMuted} />
-                    </Pressable>
-                  </View>
-                  <View style={styles.targets}>
-                    <TargetInput label="Sets" value={entry.targetSets} onChange={(v) => update(index, { targetSets: v })} />
-                    <Text style={t.muted}>×</Text>
-                    <TargetInput label="Reps" value={entry.targetReps} onChange={(v) => update(index, { targetReps: v })} />
+            <DragList
+              items={entries}
+              keyOf={(entry) => entry.exercise.id}
+              rowHeight={ENTRY_HEIGHT}
+              onMove={(from, to) => setEntries((current) => moveItem(current, from, to))}
+              renderRow={(entry, index, handle) => (
+                <View style={[styles.entry, index > 0 && styles.entryDivider]}>
+                  {handle}
+                  <View style={styles.entryBody}>
+                    <View style={styles.entryHeader}>
+                      <Text style={[t.body, styles.flex]} numberOfLines={1}>
+                        {entry.exercise.name}
+                      </Text>
+                      <Pressable
+                        onPress={() => setEntries((current) => current.filter((_, i) => i !== index))}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Remove ${entry.exercise.name}`}
+                        style={styles.remove}
+                      >
+                        <Ionicons name="close" size={22} color={c.textMuted} />
+                      </Pressable>
+                    </View>
+                    <View style={styles.targets}>
+                      <TargetInput label="Sets" value={entry.targetSets} onChange={(v) => update(index, { targetSets: v })} />
+                      <Text style={t.muted}>×</Text>
+                      <TargetInput label="Reps" value={entry.targetReps} onChange={(v) => update(index, { targetReps: v })} />
+                    </View>
                   </View>
                 </View>
-              </Fragment>
-            ))}
+              )}
+            />
           </Card>
         ) : (
           <Text style={t.muted}>Add the exercises this routine uses, with target sets and reps.</Text>
@@ -142,7 +154,17 @@ const useStyles = makeStyles((c) => ({
   container: { paddingHorizontal: spacing.lg, paddingTop: spacing.xl, paddingBottom: spacing.xxxl, gap: spacing.xl },
   section: { marginTop: spacing.md },
   flex: { flex: 1 },
-  entry: { gap: spacing.sm, paddingVertical: spacing.md, paddingLeft: spacing.lg, paddingRight: spacing.sm },
+  entry: {
+    height: ENTRY_HEIGHT,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    paddingLeft: spacing.xs,
+    paddingRight: spacing.sm,
+    backgroundColor: c.surface,
+  },
+  entryDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.rule },
+  entryBody: { flex: 1, gap: spacing.sm },
   entryHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   remove: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginRight: -spacing.sm },
   targets: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },

@@ -1,10 +1,21 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
+import {
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import Animated, { Keyframe, LayoutAnimationConfig } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { DragList, moveItem } from '@/components/DragList';
 import { ExercisePicker } from '@/components/ExercisePicker';
 import { RestTimerBar, useRestTimer } from '@/components/RestTimer';
 import { SetRow } from '@/components/SetRow';
@@ -27,6 +38,7 @@ import {
 import { fonts, makeStyles, radius, spacing, type, useColors } from '@/lib/theme';
 import type { Exercise, ExerciseSet, PersonalRecord, Workout, WorkoutExercise } from '@/lib/types';
 import { previousSetHint } from '@/lib/previousSets';
+import { getItem, setItem } from '@/lib/storage';
 import { useApi } from '@/lib/useApi';
 
 export default function WorkoutScreen() {
@@ -36,6 +48,7 @@ export default function WorkoutScreen() {
   const [newRecords, setNewRecords] = useState<PersonalRecord[] | null>(null);
   const [finishing, setFinishing] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [reorderOpen, setReorderOpen] = useState(false);
   const [addingExercises, setAddingExercises] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const rest = useRestTimer(workoutId, data?.data ? !data.data.is_completed : false);
@@ -47,6 +60,29 @@ export default function WorkoutScreen() {
   const compact = useWindowDimensions().height < 740;
 
   const workout = data?.data;
+
+  // A swiped-away set waiting out its Undo offer; leaving the screen deletes it for good.
+  const pendingDelete = useRef<{ set: ExerciseSet; commit: () => Promise<void> } | null>(null);
+  const undo = useRef<() => void>(() => {});
+  const undoTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const [undoLabel, setUndoLabel] = useState<string | null>(null);
+  useEffect(
+    () => () => {
+      clearTimeout(undoTimer.current);
+      void pendingDelete.current?.commit();
+    },
+    [],
+  );
+
+  // The set gestures have no visible control, so a tip explains them until it is dismissed once.
+  const [showSetTip, setShowSetTip] = useState(false);
+  useEffect(() => {
+    void getItem(SET_TIP_KEY).then((seen) => setShowSetTip(!seen));
+  }, []);
+  const dismissSetTip = () => {
+    setShowSetTip(false);
+    void setItem(SET_TIP_KEY, '1');
+  };
 
   // Live timer while the workout is in progress.
   useEffect(() => {
@@ -74,6 +110,11 @@ export default function WorkoutScreen() {
     .flatMap((we) => we.sets ?? [])
     .filter((s) => s.is_completed)
     .reduce((sum, s) => sum + (s.weight_kg ?? 0) * (s.reps ?? 0), 0);
+  // Volume means nothing in a session with no weighted exercise (cardio, bodyweight), so it is left out there.
+  const tracksVolume = (workout.exercises ?? []).some((we) => {
+    const exerciseType = we.exercise?.exercise_type ?? 'weight_reps';
+    return countsTowardVolume(exerciseType) && setFieldsFor(exerciseType).some((f) => f.field === 'weight_kg');
+  });
   // The next set to do in this session: the first unticked one, in order.
   const currentSetId = workout.is_completed ? null : (allSets.find((s) => !s.is_completed)?.id ?? null);
 
@@ -145,6 +186,45 @@ export default function WorkoutScreen() {
     }
   };
 
+  // A swiped-away set leaves the list at once but is only deleted on the server once the Undo offer lapses,
+  // another set is swiped, the workout is finished or the screen is left.
+  const commitPendingDelete = async () => {
+    clearTimeout(undoTimer.current);
+    const pending = pendingDelete.current;
+    pendingDelete.current = null;
+    setUndoLabel(null);
+    await pending?.commit();
+  };
+
+  const swipeRemoveSet = (we: WorkoutExercise, set: ExerciseSet) => {
+    void commitPendingDelete();
+    const index = (we.sets ?? []).findIndex((s) => s.id === set.id);
+    const renumber = (sets: ExerciseSet[]) => sets.map((s, i) => ({ ...s, set_number: i + 1 }));
+    const putBack = () => replaceSets(we.id, (sets) => renumber([...sets.slice(0, index), set, ...sets.slice(index)]));
+    replaceSets(we.id, (sets) => renumber(sets.filter((s) => s.id !== set.id)));
+    pendingDelete.current = {
+      set,
+      commit: () =>
+        api.deleteSet(set.id).then(
+          () => undefined,
+          (e) => {
+            putBack();
+            showError(e);
+          },
+        ),
+    };
+    undo.current = putBack;
+    setUndoLabel(`Set ${set.set_number} deleted`);
+    undoTimer.current = setTimeout(() => void commitPendingDelete(), UNDO_MS);
+  };
+
+  const undoDelete = () => {
+    clearTimeout(undoTimer.current);
+    pendingDelete.current = null;
+    setUndoLabel(null);
+    undo.current();
+  };
+
   const deleteSet = (we: WorkoutExercise, set: ExerciseSet) =>
     confirm('Delete set?', `Set ${set.set_number} will be removed.`, 'Delete', () => removeSet(we, set));
 
@@ -189,10 +269,25 @@ export default function WorkoutScreen() {
       },
     );
 
+  // Show the new order at once and save each exercise's new place; if any save fails, reload the real order.
+  const reorderExercises = async (ordered: WorkoutExercise[]) => {
+    setReorderOpen(false);
+    const moved = ordered.filter((we, index) => we.order !== index);
+    if (moved.length === 0) return;
+    replaceWorkout((w) => ({ ...w, exercises: ordered.map((we, index) => ({ ...we, order: index })) }));
+    try {
+      await Promise.all(moved.map((we) => api.moveWorkoutExercise(we.id, ordered.indexOf(we))));
+    } catch (e) {
+      refresh();
+      showError(e);
+    }
+  };
+
   const finish = async () => {
     const pending = allSets.filter((s) => !s.is_completed).length;
     const doFinish = async () => {
       setFinishing(true);
+      await commitPendingDelete();
       try {
         const response = await api.completeWorkout(workout.id);
         setData(() => ({ data: response.data }));
@@ -269,14 +364,16 @@ export default function WorkoutScreen() {
                 <View style={styles.summaryMain}>
                   <Text style={t.caption}>{workout.is_completed ? 'Duration' : 'Elapsed'}</Text>
                   <Text style={[t.figure, compact && styles.figureCompact]}>
-                    {workout.is_completed ? formatDuration(workout.duration_seconds) : formatClock(elapsed)}
+                    {formatClock(workout.is_completed ? (workout.duration_seconds ?? 0) : elapsed)}
                   </Text>
                 </View>
                 <View style={styles.summaryStats}>
-                  <View style={styles.stat}>
-                    <Text style={t.stat}>{formatNumber(totalVolume, 0)}</Text>
-                    <Text style={t.caption}>kg volume</Text>
-                  </View>
+                  {tracksVolume ? (
+                    <View style={styles.stat}>
+                      <Text style={t.stat}>{formatNumber(totalVolume, 0)}</Text>
+                      <Text style={t.caption}>kg volume</Text>
+                    </View>
+                  ) : null}
                   <View style={styles.stat}>
                     <Text style={t.stat}>
                       {completedSets.length}/{allSets.length}
@@ -295,8 +392,9 @@ export default function WorkoutScreen() {
                   style={[
                     styles.progressFill,
                     {
-                      width: `${Math.round(progress * 100)}%`,
-                      transitionProperty: 'width',
+                      // Scaling instead of resizing keeps the fill off the layout pass.
+                      transform: [{ scaleX: progress }],
+                      transitionProperty: 'transform',
                       transitionDuration: 250,
                       transitionTimingFunction: easeOut,
                     },
@@ -317,7 +415,7 @@ export default function WorkoutScreen() {
               </Card>
             ) : null}
 
-            {(workout.exercises ?? []).map((we) => {
+            {(workout.exercises ?? []).map((we, exerciseIndex) => {
               const exerciseType = we.exercise?.exercise_type ?? 'weight_reps';
               const detail = [we.exercise?.muscle_group?.name, we.exercise?.equipment?.name].filter(Boolean).join(' · ');
               return (
@@ -330,6 +428,17 @@ export default function WorkoutScreen() {
                       {detail ? <Text style={t.caption}>{detail}</Text> : null}
                       {we.notes ? <Text style={t.muted}>{we.notes}</Text> : null}
                     </View>
+                    {(workout.exercises ?? []).length > 1 ? (
+                      <Pressable
+                        onPress={() => setReorderOpen(true)}
+                        accessibilityRole="button"
+                        accessibilityLabel="Reorder exercises"
+                        hitSlop={8}
+                        style={styles.headerIcon}
+                      >
+                        <Ionicons name="reorder-three" size={24} color={c.textMuted} />
+                      </Pressable>
+                    ) : null}
                     <Pressable
                       onPress={() => removeExercise(we)}
                       accessibilityRole="button"
@@ -363,7 +472,7 @@ export default function WorkoutScreen() {
                           hints={previousSetHint(sets, index, we.previous_sets) ?? (index > 0 ? sets[index - 1] : {})}
                           onSave={(changes) => saveSet(we, set, changes)}
                           onDelete={() => deleteSet(we, set)}
-                          onRemove={() => void removeSet(we, set)}
+                          onRemove={() => swipeRemoveSet(we, set)}
                         />
                       ))}
                     </View>
@@ -376,6 +485,23 @@ export default function WorkoutScreen() {
                     onPress={() => addSet(we)}
                     style={styles.addSet}
                   />
+                  {exerciseIndex === 0 && showSetTip && !workout.is_completed ? (
+                    <View style={styles.tip}>
+                      <Ionicons name="information-circle" size={20} color={c.accent} />
+                      <Text style={[t.caption, styles.tipText]}>
+                        Tap a set number to make it a warmup, drop or failure set. Swipe a set left to delete it.
+                      </Text>
+                      <Pressable
+                        onPress={dismissSetTip}
+                        accessibilityRole="button"
+                        accessibilityLabel="Dismiss tip"
+                        hitSlop={8}
+                        style={styles.tipClose}
+                      >
+                        <Ionicons name="close" size={18} color={c.textMuted} />
+                      </Pressable>
+                    </View>
+                  ) : null}
                 </Card>
               );
             })}
@@ -388,14 +514,23 @@ export default function WorkoutScreen() {
               loading={addingExercises}
             />
 
-            <Text style={[t.caption, styles.hint]}>
-              Tap a set number to switch warmup, drop or failure. Swipe a set left to delete it.
-            </Text>
+            {showSetTip ? null : (
+              <Text style={[t.caption, styles.hint]}>
+                Tap a set number to switch warmup, drop or failure. Swipe a set left to delete it.
+              </Text>
+            )}
 
             <Button title="Delete workout" variant="danger" onPress={remove} />
           </LayoutAnimationConfig>
         </ScrollView>
       </KeyboardAvoidingView>
+
+      <ReorderExercises
+        visible={reorderOpen}
+        exercises={workout.exercises ?? []}
+        onClose={() => setReorderOpen(false)}
+        onDone={(ordered) => void reorderExercises(ordered)}
+      />
 
       <ExercisePicker
         visible={pickerOpen}
@@ -407,7 +542,7 @@ export default function WorkoutScreen() {
       {newRecords ? (
         <WorkoutComplete
           workout={workout}
-          volume={totalVolume}
+          volume={tracksVolume ? totalVolume : null}
           setsDone={completedSets.length}
           records={newRecords}
           onDone={() => {
@@ -421,11 +556,92 @@ export default function WorkoutScreen() {
       {/* Finish sits under the thumb for the whole session. */}
       {!workout.is_completed ? (
         <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom, spacing.lg) }]}>
+          {undoLabel ? <UndoBar label={undoLabel} onUndo={undoDelete} /> : null}
           <RestTimerBar timer={rest} />
           <Button title="Finish workout" onPress={finish} loading={finishing} />
         </View>
+      ) : undoLabel ? (
+        <View style={[styles.floatingUndo, { bottom: Math.max(insets.bottom, spacing.lg) }]}>
+          <UndoBar label={undoLabel} onUndo={undoDelete} />
+        </View>
       ) : null}
     </View>
+  );
+}
+
+const REORDER_ROW = 64;
+const UNDO_MS = 5000;
+
+function UndoBar({ label, onUndo }: { label: string; onUndo: () => void }) {
+  const styles = useStyles();
+  const t = useText();
+  return (
+    <Animated.View entering={enter} style={styles.undoBar} accessibilityLiveRegion="polite">
+      <Text style={[t.body, styles.undoText]}>{label}</Text>
+      <Pressable onPress={onUndo} accessibilityRole="button" hitSlop={8} style={styles.undoButton}>
+        <Text style={styles.headerAction}>Undo</Text>
+      </Pressable>
+    </Animated.View>
+  );
+}
+const SET_TIP_KEY = 'hatpran.setTipSeen';
+
+/** The exercises as short rows, so the whole workout fits on screen while they're dragged into a new order. */
+function ReorderExercises({
+  visible,
+  exercises,
+  onClose,
+  onDone,
+}: {
+  visible: boolean;
+  exercises: WorkoutExercise[];
+  onClose: () => void;
+  onDone: (ordered: WorkoutExercise[]) => void;
+}) {
+  const styles = useStyles();
+  const t = useText();
+  const [list, setList] = useState(exercises);
+  const [shownFor, setShownFor] = useState(false);
+  // Start from the workout's current order each time the sheet opens.
+  if (visible !== shownFor) {
+    setShownFor(visible);
+    if (visible) setList(exercises);
+  }
+
+  return (
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+      <SafeAreaView style={styles.flex} edges={['top', 'bottom']}>
+        <View style={styles.sheetHeader}>
+          <Button title="Cancel" variant="ghost" onPress={onClose} />
+          <Text style={t.heading}>Reorder exercises</Text>
+          <Button title="Done" variant="ghost" onPress={() => onDone(list)} />
+        </View>
+        <Text style={[t.muted, styles.sheetHint]}>Drag the handles to change the order.</Text>
+        <ScrollView contentContainerStyle={styles.sheetBody}>
+          <Card flush>
+            <DragList
+              items={list}
+              keyOf={(we) => we.id}
+              rowHeight={REORDER_ROW}
+              onMove={(from, to) => setList((current) => moveItem(current, from, to))}
+              renderRow={(we, index, handle) => (
+                <View style={[styles.reorderRow, index > 0 && styles.reorderDivider]}>
+                  {handle}
+                  <View style={styles.flexText}>
+                    <Text style={t.body} numberOfLines={1}>
+                      {we.exercise?.name ?? 'Exercise'}
+                    </Text>
+                    <Text style={t.caption}>
+                      {(we.sets ?? []).length} set{(we.sets ?? []).length === 1 ? '' : 's'}
+                    </Text>
+                  </View>
+                </View>
+              )}
+            />
+          </Card>
+        </ScrollView>
+      </SafeAreaView>
+    </Modal>
   );
 }
 
@@ -447,7 +663,8 @@ function WorkoutComplete({
   onDone,
 }: {
   workout: Workout;
-  volume: number;
+  /** Null when the session had no weighted exercise. */
+  volume: number | null;
   setsDone: number;
   records: PersonalRecord[];
   onDone: () => void;
@@ -464,7 +681,7 @@ function WorkoutComplete({
   const exercises = (workout.exercises ?? []).filter((we) => we.sets?.some((s) => s.is_completed)).length;
   const stats = [
     { value: formatDuration(workout.duration_seconds), label: 'Duration' },
-    { value: formatNumber(volume, 0), label: 'kg volume' },
+    ...(volume === null ? [] : [{ value: formatNumber(volume, 0), label: 'kg volume' }]),
     { value: String(setsDone), label: setsDone === 1 ? 'set' : 'sets' },
     { value: String(exercises), label: exercises === 1 ? 'exercise' : 'exercises' },
   ];
@@ -575,11 +792,54 @@ const useStyles = makeStyles((c) => ({
   summaryStats: { flexDirection: 'row', gap: spacing.lg },
   stat: { alignItems: 'flex-end' },
   progressTrack: { height: 6, borderRadius: 3, backgroundColor: c.surfaceMuted, overflow: 'hidden' },
-  progressFill: { height: 6, borderRadius: 3, backgroundColor: c.success },
+  progressFill: { height: 6, width: '100%', borderRadius: 3, backgroundColor: c.success, transformOrigin: 'left' },
   exercise: { gap: spacing.md },
   exerciseHeadRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
   exerciseHead: { gap: 2, flex: 1 },
   removeExercise: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginTop: -10, marginRight: -10 },
+  undoBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 48,
+    paddingLeft: spacing.lg,
+    borderRadius: radius.lg,
+    backgroundColor: c.surfaceMuted,
+  },
+  undoText: { flex: 1 },
+  undoButton: { minHeight: 48, justifyContent: 'center', paddingHorizontal: spacing.lg },
+  floatingUndo: { position: 'absolute', left: spacing.lg, right: spacing.lg },
+  tip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    padding: spacing.md,
+    paddingRight: spacing.xs,
+    borderRadius: radius.lg,
+    backgroundColor: c.accentSoft,
+  },
+  tipText: { flex: 1, color: c.text },
+  tipClose: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
+  headerIcon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginTop: -10 },
+  sheetHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: spacing.sm,
+    minHeight: 52,
+  },
+  sheetHint: { paddingHorizontal: spacing.lg, paddingBottom: spacing.md },
+  sheetBody: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xxxl },
+  reorderRow: {
+    height: REORDER_ROW,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    paddingLeft: spacing.xs,
+    paddingRight: spacing.lg,
+    backgroundColor: c.surface,
+  },
+  reorderDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.rule },
+  flexText: { flex: 1, gap: 2 },
   columns: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.xs + 2 },
   setColumn: { width: 36, textAlign: 'center' },
   fieldColumn: { flex: 1, textAlign: 'center' },

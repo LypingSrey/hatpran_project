@@ -184,7 +184,7 @@ export function SetRow({
           <AnimatedPressable
             onPress={cycleType}
             onLongPress={onDelete}
-            style={[styles.setNumber, isCurrent && !done && styles.setNumberCurrent, markerTransition]}
+            style={[styles.setNumber, done && styles.setNumberDone, isCurrent && !done && styles.setNumberCurrent, markerTransition]}
             accessibilityRole="button"
             accessibilityLabel={`Set ${set.set_number}, ${set.set_type}${isCurrent ? ', up next' : ''}. Tap to change type, long press to delete.`}
           >
@@ -220,6 +220,8 @@ export function SetRow({
               selectTextOnFocus
               style={[
                 styles.input,
+                // An empty field only suggests a value, so it is outlined rather than filled.
+                drafts[field] === '' && !done && styles.inputEmpty,
                 focusedField === field && styles.inputFocused,
                 done && styles.inputDone,
                 { transitionProperty: ['borderColor', 'backgroundColor'], transitionDuration: 150, transitionTimingFunction: easeOut },
@@ -289,9 +291,11 @@ const useStyles = makeStyles((c) => ({
     borderRadius: radius.round,
     borderWidth: 2,
     borderColor: 'transparent',
+    backgroundColor: c.surfaceMuted,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  setNumberDone: { backgroundColor: 'transparent' },
   setNumberCurrent: { borderColor: c.accent, backgroundColor: c.accentSoft },
   setNumberText: { ...type.numeral, fontSize: 16, lineHeight: 20, color: c.textMuted },
   setNumberTextCurrent: { color: c.accent, fontFamily: type.figure.fontFamily },
@@ -311,6 +315,7 @@ const useStyles = makeStyles((c) => ({
     textAlign: 'center',
     color: c.text,
   },
+  inputEmpty: { backgroundColor: 'transparent', borderColor: c.ruleStrong },
   inputFocused: { borderColor: c.accent, backgroundColor: c.surface },
   inputDone: { backgroundColor: 'transparent' },
   tickTarget: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },

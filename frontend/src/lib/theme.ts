@@ -22,7 +22,7 @@ const light = {
   text: '#0F1115',
   textMuted: '#5E6570',
   /** Placeholders and receding marks; large text or icons only. */
-  textFaint: '#9098A3',
+  textFaint: '#828994',
   rule: '#E3E6EB',
   ruleStrong: '#C9CED6',
   /** Accent for text, icons and outlines (5.3:1 or better on every light surface). */

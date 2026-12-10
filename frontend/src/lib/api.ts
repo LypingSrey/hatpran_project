@@ -204,6 +204,8 @@ export const api = {
 
   addWorkoutExercise: (workoutId: number, body: { exercise_id: number; notes?: string | null; sets?: SetInput[] }) =>
     request<Data<WorkoutExercise>>('POST', `/workouts/${workoutId}/exercises`, body),
+  moveWorkoutExercise: (id: number, order: number) =>
+    request<Data<WorkoutExercise>>('PUT', `/workout-exercises/${id}`, { order }),
   deleteWorkoutExercise: (id: number) => request<void>('DELETE', `/workout-exercises/${id}`),
 
   addSet: (workoutExerciseId: number, body: SetInput) =>

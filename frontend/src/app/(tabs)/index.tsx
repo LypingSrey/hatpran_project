@@ -127,13 +127,37 @@ export default function WorkoutsScreen() {
       ListFooterComponent={
         moreError ? <ErrorBanner message={moreError} onRetry={loadMore} /> : loadingMore ? <Loading /> : null
       }
-      renderItem={({ item, index }) => (
-        <GroupedRow index={index} total={workouts.length}>
-          <WorkoutRow workout={item} />
-        </GroupedRow>
-      )}
+      // Each month is its own group under a heading, so a long history stays easy to scan.
+      renderItem={({ item, index }) => {
+        const month = monthKey(item);
+        const first = index === 0 || monthKey(workouts[index - 1]) !== month;
+        const last = index === workouts.length - 1 || monthKey(workouts[index + 1]) !== month;
+        return (
+          <>
+            {first ? (
+              <Text style={[styles.monthHeader, index === 0 && styles.monthHeaderFirst]} accessibilityRole="header">
+                {monthLabel(item)}
+              </Text>
+            ) : null}
+            {/* GroupedRow rounds a group's first and last rows; these stand-in positions mark where a month starts and ends. */}
+            <GroupedRow index={first ? 0 : 1} total={last ? (first ? 1 : 2) : 3}>
+              <WorkoutRow workout={item} />
+            </GroupedRow>
+          </>
+        );
+      }}
     />
   );
+}
+
+const workoutDate = (w: Workout) => new Date(w.completed_at ?? w.started_at);
+const monthKey = (w: Workout) => `${workoutDate(w).getFullYear()}-${workoutDate(w).getMonth()}`;
+
+/** "December", or "December 2025" for an earlier year. */
+function monthLabel(w: Workout): string {
+  const date = workoutDate(w);
+  const sameYear = date.getFullYear() === new Date().getFullYear();
+  return date.toLocaleDateString(undefined, sameYear ? { month: 'long' } : { month: 'long', year: 'numeric' }).toUpperCase();
 }
 
 function StartTile({
@@ -206,4 +230,13 @@ const useStyles = makeStyles((c) => ({
   },
   tileText: { gap: 2 },
   sectionTitle: { ...type.title, fontSize: 22, lineHeight: 28, color: c.text, marginTop: spacing.lg, paddingHorizontal: spacing.xs },
+  monthHeader: {
+    ...type.caption,
+    color: c.textMuted,
+    letterSpacing: 0.6,
+    paddingTop: spacing.lg,
+    paddingBottom: spacing.sm,
+    paddingHorizontal: spacing.xs,
+  },
+  monthHeaderFirst: { paddingTop: 0 },
 }));

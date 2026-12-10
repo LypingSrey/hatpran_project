@@ -74,7 +74,7 @@ export default function ExercisesScreen() {
             value={search}
             onChangeText={setSearch}
             placeholder="Search exercises"
-            placeholderTextColor={c.textFaint}
+            placeholderTextColor={c.textMuted}
             selectionColor={c.accent}
             autoCorrect={false}
             clearButtonMode="while-editing"
@@ -83,8 +83,8 @@ export default function ExercisesScreen() {
           />
         </View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+          <Chip label="All" selected={muscleGroupId === undefined} onPress={() => setMuscleGroupId(undefined)} />
           <Chip label="Custom" selected={customOnly} onPress={() => setCustomOnly((v) => !v)} />
-          <Chip label="All muscles" selected={muscleGroupId === undefined} onPress={() => setMuscleGroupId(undefined)} />
           {(muscleGroups.data?.data ?? []).map((mg) => (
             <Chip
               key={mg.id}
