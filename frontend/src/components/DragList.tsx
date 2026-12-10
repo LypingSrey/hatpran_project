@@ -37,12 +37,15 @@ export function DragList<T>({
 }) {
   const active = useSharedValue(-1);
   const dragY = useSharedValue(0);
+  /** A dropped row is still sliding into place; a drag begun meanwhile waits for it. */
+  const settling = useSharedValue(false);
 
   // The moved row has been drawn in its new place, so its offset can go back to zero in the same frame.
   useLayoutEffect(() => {
     active.set(-1);
     dragY.set(0);
-  }, [items, active, dragY]);
+    settling.set(false);
+  }, [items, active, dragY, settling]);
 
   return (
     <View>
@@ -54,6 +57,7 @@ export function DragList<T>({
           rowHeight={rowHeight}
           active={active}
           dragY={dragY}
+          settling={settling}
           onMove={onMove}
         >
           {(handle) => renderRow(item, index, handle)}
@@ -69,6 +73,7 @@ function DragRow({
   rowHeight,
   active,
   dragY,
+  settling,
   onMove,
   children,
 }: {
@@ -77,6 +82,7 @@ function DragRow({
   rowHeight: number;
   active: SharedValue<number>;
   dragY: SharedValue<number>;
+  settling: SharedValue<boolean>;
   onMove: (from: number, to: number) => void;
   children: (handle: ReactNode) => ReactNode;
 }) {
@@ -87,6 +93,7 @@ function DragRow({
     if (from === to) {
       active.set(-1);
       dragY.set(0);
+      settling.set(false);
     } else {
       onMove(from, to);
     }
@@ -95,15 +102,24 @@ function DragRow({
   const pan = Gesture.Pan()
     .minDistance(0)
     .onStart(() => {
+      if (settling.get() || active.get() !== -1) return;
       active.set(index);
-      dragY.set(0);
       scheduleOnRN(tickHaptic);
     })
     .onUpdate((e) => {
+      if (settling.get()) return;
+      // Picked up on the first move that finds the list free, so a drag begun while the last row was still
+      // settling carries on once it has.
+      if (active.get() === -1) {
+        active.set(index);
+        scheduleOnRN(tickHaptic);
+      }
+      if (active.get() !== index) return;
       dragY.set(Math.min((count - 1 - index) * rowHeight, Math.max(-index * rowHeight, e.translationY)));
     })
     .onFinalize(() => {
-      if (active.get() !== index) return;
+      if (settling.get() || active.get() !== index) return;
+      settling.set(true);
       const to = Math.min(count - 1, Math.max(0, Math.round(index + dragY.get() / rowHeight)));
       dragY.set(withTiming((to - index) * rowHeight, SETTLE, () => scheduleOnRN(settle, index, to)));
     });

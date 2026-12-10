@@ -121,6 +121,9 @@ class ProfileController extends Controller
     {
         $user = $request->user();
 
+        // The calendar starts here when it is earlier than the account, as workouts can be backdated.
+        $firstWorkoutAt = $user->workouts()->whereNotNull('completed_at')->oldest('started_at')->first()?->started_at;
+
         $workouts = $user->workouts()
             ->whereNotNull('completed_at')
             ->toBase()
@@ -152,6 +155,7 @@ class ProfileController extends Controller
                 'total_sets' => (int) $sets->total_sets,
                 'total_volume' => (float) $sets->total_volume,
                 'records_count' => $user->personalRecords()->count(),
+                'first_workout_at' => $firstWorkoutAt,
             ],
         ]);
     }

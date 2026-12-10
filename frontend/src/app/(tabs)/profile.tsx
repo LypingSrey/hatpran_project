@@ -11,7 +11,7 @@ import { Button, Card, Chip, ErrorBanner, Rule, ScreenTitle, Section, useText } 
 import { WorkoutRow } from '@/components/WorkoutRow';
 import { API_URL, api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { monthBounds, monthOf, sameMonth, yearBounds, type Month } from '@/lib/calendar';
+import { earliest, monthBounds, monthOf, sameMonth, yearBounds, type Month } from '@/lib/calendar';
 import { formatDuration, formatNumber } from '@/lib/format';
 import { groupByExercise } from '@/lib/recordGroups';
 import { makeStyles, spacing, type, useColors } from '@/lib/theme';
@@ -53,6 +53,8 @@ export default function ProfileScreen() {
   const totals = stats.data?.data;
   const workouts = recent.data?.data ?? [];
   const recordExercises = groupByExercise(records.data ?? []).slice(0, RECENT_COUNT);
+  // Workouts can be dated from before the account was made, so the calendar starts at whichever came first.
+  const calendarSince = user ? earliest(user.created_at, totals?.first_workout_at) : undefined;
   const memberSince = user ? new Date(user.created_at).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) : '';
 
   const totalRows: [string, string][] = [
@@ -125,7 +127,7 @@ export default function ProfileScreen() {
             month={month}
             onMonthChange={setMonth}
             workouts={calendarWorkouts}
-            since={user ? new Date(user.created_at) : undefined}
+            since={calendarSince}
             error={calendar.error}
             onRetry={calendar.refresh}
           />
@@ -138,7 +140,7 @@ export default function ProfileScreen() {
               setCalendarView('month');
             }}
             workouts={yearWorkouts}
-            since={user ? new Date(user.created_at) : undefined}
+            since={calendarSince}
             error={yearDays.error}
             onRetry={yearDays.refresh}
           />

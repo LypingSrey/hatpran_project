@@ -283,8 +283,25 @@ class ProfileControllerTest extends TestCase
                     'total_sets' => 2,
                     'total_volume' => 500,
                     'records_count' => 1,
+                    'first_workout_at' => $finished->fresh()->started_at->toJSON(),
                 ],
             ]);
+    }
+
+    public function test_stats_give_the_start_of_the_earliest_finished_workout(): void
+    {
+        $user = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        Workout::factory()->for($user)->inProgress()->create(['started_at' => '2026-01-01 08:00:00']);
+        $this->getJson('/api/user/stats')->assertOk()->assertJsonPath('data.first_workout_at', null);
+
+        Workout::factory()->for($user)->create(['started_at' => '2026-05-02 08:00:00']);
+        Workout::factory()->for($user)->create(['started_at' => '2026-03-04 08:00:00']);
+
+        $this->getJson('/api/user/stats')
+            ->assertOk()
+            ->assertJsonPath('data.first_workout_at', '2026-03-04T08:00:00.000000Z');
     }
 
     public function test_stats_leave_assisted_weight_out_of_total_volume(): void

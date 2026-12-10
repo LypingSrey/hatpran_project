@@ -1,7 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import { useEffect, useState } from 'react';
 import { AccessibilityInfo, Platform } from 'react-native';
-import { cubicBezier, Easing, FadeInDown, FadeOut, LinearTransition } from 'react-native-reanimated';
+import { cubicBezier, Easing, FadeIn, FadeInDown, FadeOut, LinearTransition } from 'react-native-reanimated';
 
 /** Whether the phone asks for less motion (iOS Reduce Motion, Android Remove animations). */
 export function useReduceMotion(): boolean {
@@ -27,8 +27,18 @@ export function tickHaptic() {
 export const easeOut = cubicBezier(0.23, 1, 0.32, 1);
 export const motionCurve = Easing.bezier(0.23, 1, 0.32, 1);
 
-/** A new row or note rises 8pt into place; a removed one fades; the rows around it glide to their new places. */
-export const enter = FadeInDown.duration(220).easing(motionCurve).withInitialValues({ transform: [{ translateY: 8 }] });
+/**
+ * A new row or note rises 8pt into place; a removed one fades; the rows around it glide to their new places.
+ * On the web it only fades: Reanimated leaves an element absolutely positioned after a customised entrance
+ * (initial values or a Keyframe), which drops a new set out of its list.
+ */
+const makeEnter = () =>
+  Platform.OS === 'web'
+    ? FadeIn.duration(220)
+    : FadeInDown.duration(220).easing(motionCurve).withInitialValues({ transform: [{ translateY: 8 }] });
+export const enter = makeEnter();
+/** The same entrance, held back. Its own copy, because delay() changes the animation it is called on. */
+export const enterAfter = (ms: number) => makeEnter().delay(ms);
 export const exit = FadeOut.duration(150);
 export const reflow = LinearTransition.duration(220).easing(motionCurve);
 
